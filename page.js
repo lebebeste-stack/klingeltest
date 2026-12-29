@@ -21,8 +21,11 @@ $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('l
 $('off').onclick = async () => { const reg = await navigator.serviceWorker.getRegistration('./'); await (await reg?.pushManager.getSubscription())?.unsubscribe(); await reg?.unregister(); localStorage.removeItem('klingeltest'); indexedDB.deleteDatabase('klingeltest'); $('done').hidden = $('off').hidden = true; $('log').replaceChildren(); hint('Abgemeldet. Du kannst die Seite schliessen und das Symbol löschen.'); };
 if (iphone && !installed) hint('Auf dem iPhone zuerst: Teilen, «Zum Home-Bildschirm», dann das neue Symbol öffnen.');
 else if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) hint('Dieser Browser kann keine Mitteilungen empfangen.');
-else { await navigator.serviceWorker.register('sw.js'); navigator.serviceWorker.onmessage = draw; const s = await (await navigator.serviceWorker.ready).pushManager.getSubscription(), was = localStorage.getItem('klingeltest');
-  // Jedes Öffnen festhalten, damit man sieht, ab wann die Anmeldung fehlt.
-  if (was) await box('readwrite', (b) => b.add({ kind: 'note', got: Date.now(), text: `geöffnet, Erlaubnis ${Notification.permission}, Adresse ${!s ? 'fehlt' : JSON.parse(was).endpoint === s.endpoint ? 'gleich' : 'anders'}` }));
-  // Die Anmeldung kann verschwinden, ohne dass hier jemand etwas getan hat: Chrome auf Android richtet sich nach der App derselben Adresse, die zuletzt geöffnet wurde.
-  if (was && s && Notification.permission === 'granted' && JSON.parse(was).endpoint === s.endpoint) ready(); else if (was) { localStorage.removeItem('klingeltest'); $('on').hidden = false; hint(`Die Anmeldung ist verschwunden (Erlaubnis: ${Notification.permission}, Adresse: ${s ? 'neu' : 'keine'}). Tippe auf den Knopf, um dich neu anzumelden.`); } else { $('on').hidden = false; hint('Tippe auf den Knopf und erlaube Mitteilungen.'); } await draw(); document.addEventListener('visibilitychange', draw); }
+else { await navigator.serviceWorker.register('sw.js'); navigator.serviceWorker.onmessage = draw;
+  // Jedes Öffnen und Zurückkehren festhalten, damit man sieht, ab wann die Anmeldung fehlt. Android lädt eine Seite, die im Hintergrund offen blieb, nicht neu.
+  const look = async (how) => { const s = await (await navigator.serviceWorker.ready).pushManager.getSubscription(), was = localStorage.getItem('klingeltest'), same = was && s && JSON.parse(was).endpoint === s.endpoint;
+    if (was) await box('readwrite', (b) => b.add({ kind: 'note', got: Date.now(), text: `${how}, Erlaubnis ${Notification.permission}, Adresse ${same ? 'gleich' : s ? 'anders' : 'fehlt'}` }));
+    if (same && Notification.permission === 'granted') ready(); else { $('on').hidden = false; $('done').hidden = $('off').hidden = true;
+      if (was) { localStorage.removeItem('klingeltest'); hint(`Die Anmeldung ist verschwunden (Erlaubnis: ${Notification.permission}, Adresse: ${s ? 'neu' : 'keine'}). Bitte zuerst ein Bild machen, dann auf den Knopf tippen.`); } else if (how === 'geöffnet') hint('Tippe auf den Knopf und erlaube Mitteilungen.'); }
+    await draw(); };
+  await look('geöffnet'); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && localStorage.getItem('klingeltest')) look('zurückgekehrt'); else draw(); }); }
