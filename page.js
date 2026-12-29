@@ -5,7 +5,7 @@ const iphone = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform ==
 const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
 const time = (t) => new Date(t).toLocaleTimeString('de-CH');
 const draw = async () => { const all = await box('readonly', (s) => s.getAll()); if (!all.length) return; $('log').replaceChildren(...all.map((x) => { const li = document.createElement('li');
-  li.textContent = x.kind === 'tap' ? `${time(x.got)}: auf «${x.what}» getippt (Nachricht ${x.n})` : `${time(x.got)}: Nachricht ${x.n}` + (x.sent ? `, unterwegs ${((x.got - x.sent) / 1000).toFixed(1)} s` : '') + (x.bad ? `, Anzeige ging nicht: ${x.bad}` : ''); return li; })); };
+  li.textContent = x.kind === 'note' ? `${time(x.got)}: ${x.text}` : x.kind === 'tap' ? `${time(x.got)}: auf «${x.what}» getippt (Nachricht ${x.n})` : `${time(x.got)}: Nachricht ${x.n}` + (x.sent ? `, unterwegs ${((x.got - x.sent) / 1000).toFixed(1)} s` : '') + (x.bad ? `, Anzeige ging nicht: ${x.bad}` : ''); return li; })); };
 const ready = () => { $('line').value = localStorage.getItem('klingeltest'); $('on').hidden = true; $('done').hidden = $('off').hidden = false; hint('Angemeldet. Du kannst die Seite nachher schliessen.'); };
 $('on').onclick = async () => { try {
   // Zuerst fragen: Safari erlaubt die Frage nur direkt beim Antippen.
@@ -22,5 +22,7 @@ $('off').onclick = async () => { const reg = await navigator.serviceWorker.getRe
 if (iphone && !installed) hint('Auf dem iPhone zuerst: Teilen, «Zum Home-Bildschirm», dann das neue Symbol öffnen.');
 else if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) hint('Dieser Browser kann keine Mitteilungen empfangen.');
 else { await navigator.serviceWorker.register('sw.js'); navigator.serviceWorker.onmessage = draw; const s = await (await navigator.serviceWorker.ready).pushManager.getSubscription(), was = localStorage.getItem('klingeltest');
+  // Jedes Öffnen festhalten, damit man sieht, ab wann die Anmeldung fehlt.
+  if (was) await box('readwrite', (b) => b.add({ kind: 'note', got: Date.now(), text: `geöffnet, Erlaubnis ${Notification.permission}, Adresse ${!s ? 'fehlt' : JSON.parse(was).endpoint === s.endpoint ? 'gleich' : 'anders'}` }));
   // Die Anmeldung kann verschwinden, ohne dass hier jemand etwas getan hat: Chrome auf Android richtet sich nach der App derselben Adresse, die zuletzt geöffnet wurde.
   if (was && s && Notification.permission === 'granted' && JSON.parse(was).endpoint === s.endpoint) ready(); else if (was) { localStorage.removeItem('klingeltest'); $('on').hidden = false; hint(`Die Anmeldung ist verschwunden (Erlaubnis: ${Notification.permission}, Adresse: ${s ? 'neu' : 'keine'}). Tippe auf den Knopf, um dich neu anzumelden.`); } else { $('on').hidden = false; hint('Tippe auf den Knopf und erlaube Mitteilungen.'); } await draw(); document.addEventListener('visibilitychange', draw); }
